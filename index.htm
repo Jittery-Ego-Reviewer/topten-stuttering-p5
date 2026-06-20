@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>說話任務小遊戲</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: manipulation;
+        }
+        
+        .card-shadow {
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+
+        /* 標尺軌道 */
+        .scale-track {
+            position: relative;
+            height: 12px;
+            background: #e2e8f0;
+            border-radius: 999px;
+            margin: 40px 0;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+            cursor: pointer;
+        }
+
+        /* 標尺刻度數字 */
+        .scale-numbers {
+            position: absolute;
+            top: -25px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            font-weight: bold;
+            color: #94a3b8;
+            font-size: 0.875rem;
+        }
+
+        /* 滑動游標 */
+        .slider-thumb {
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 28px;
+            height: 28px;
+            background-color: #3b82f6;
+            border: 3px solid white;
+            border-radius: 50%;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            transition: left 0.1s linear; /* 預設快速滑動 */
+            z-index: 10;
+            cursor: grab;
+        }
+        
+        .slider-thumb:active {
+            cursor: grabbing;
+        }
+
+        /* 游標平滑減速模式 */
+        .slider-thumb.smooth {
+            transition: left 2s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+
+        .hidden-element {
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+
+        .show-element {
+            opacity: 1;
+            transition: opacity 0.5s ease;
+        }
+
+        /* 跳動特效 */
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        .animate-pop {
+            animation: pop 0.5s ease;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="max-w-2xl w-full bg-white rounded-3xl p-8 text-center card-shadow relative overflow-hidden">
+        
+        <!-- 頂部裝飾 -->
+        <div class="absolute top-0 left-0 w-full h-3 bg-blue-500"></div>
+
+        <h1 class="text-3xl md:text-4xl font-extrabold text-gray-800 mb-8 tracking-wide">🎲 說話任務挑戰</h1>
+
+        <!-- 主要顯示區 -->
+        <div id="gameArea" class="hidden-element">
+            
+            <!-- 題目顯示 -->
+            <div class="min-h-[120px] flex items-center justify-center mb-6">
+                <h2 id="questionText" class="text-2xl md:text-3xl font-bold text-gray-700 leading-relaxed">
+                    <!-- 題目會在這裡顯示 -->
+                </h2>
+            </div>
+
+            <!-- 滑桿區 -->
+            <div class="px-4">
+                <div id="scaleTrack" class="scale-track">
+                    <div class="scale-numbers">
+                        <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+                        <span>6</span><span>7</span><span>8</span><span>9</span><span>10</span>
+                    </div>
+                    <div id="sliderThumb" class="slider-thumb" style="left: 50%;"></div>
+                </div>
+
+                <!-- 刻度說明 -->
+                <div class="flex justify-between text-sm md:text-base font-medium text-gray-500 mt-2">
+                    <div id="label1" class="text-left w-1/2 pr-2 text-rose-500"></div>
+                    <div id="label10" class="text-right w-1/2 pl-2 text-emerald-500"></div>
+                </div>
+            </div>
+
+            <!-- 目標分數大字顯示 -->
+            <div class="mt-8 mb-4">
+                <p class="text-gray-500 text-lg mb-2">你的目標分數是</p>
+                <div id="targetScore" class="text-6xl font-black text-blue-600">?</div>
+            </div>
+        </div>
+
+        <!-- 操作按鈕 -->
+        <button id="drawBtn" class="mt-8 bg-blue-600 hover:bg-blue-500 text-white text-xl font-bold py-4 px-10 rounded-full shadow-lg transform transition active:scale-95">
+            開始抽取任務！
+        </button>
+
+    </div>
+
+    <script>
+        // --- 1. 題目資料庫 ---
+        const questions = [
+            { q: "想出一段餐廳食評", l1: "1是讓我最不想去", l10: "10是令我最想去" },
+            { q: "請為我安排這個星期五晚上的活動", l1: "1是我最煩厭", l10: "10是我最迫不及待的" },
+            { q: "你不幸地被困在一座荒島上，你會做甚麼呢？", l1: "1是最沒有用的", l10: "10是最有用的" },
+            { q: "你會在班上怎樣介紹自己？", l1: "1是最糟糕的", l10: "10是最好的" },
+            { q: "你在湯圓裡放了甚麼創新的餡料呢？", l1: "1是最嘔心", l10: "10是最多人想吃的" },
+            { q: "請想像你擁有一種超能力，你會在學校用它來做甚麼？", l1: "1是最沒用的", l10: "10是最厲害的" },
+            { q: "如果天空下雨不再是落水，而是落其他東西，你希望落甚麼？", l1: "1是最災難的", l10: "10是最幸福的" },
+            { q: "請設計一款全新型號的「未來智能書包」，它會有甚麼神奇功能？", l1: "1是最累贅的", l10: "10是最方便的" },
+            { q: "如果你可以為學校制定一條全新校規，那會是甚麼？", l1: "1是最受同學討厭的", l10: "10是最受全校歡迎的" },
+            { q: "如果你只有港幣 20 元，你要挑選一份生日禮物送給最好的朋友，你會送甚麼？", l1: "1是最敷衍的", l10: "10是最有心思的" },
+            { q: "如果你可以和一種動物對話，你會選甚麼動物？你們會聊些甚麼？", l1: "1是最尷尬無聊的", l10: "10是最相見恨晚的" },
+            { q: "你不小心打破了媽媽最心愛的杯子，你會怎樣向她解釋和道歉？", l1: "1是會讓媽媽最火大的", l10: "10是能讓媽媽最快原諒你的" },
+            { q: "請設計一款全新、從未出現過的遊戲，這遊戲要怎麼玩？", l1: "1是最讓人想睡覺的", l10: "10是最讓人停不下來的" },
+            { q: "如果你可以搭乘時光機去旅行，你會選擇去過去還是未來？去哪一個年份？", l1: "1是最平淡無奇的", l10: "10是最驚心動魄的" },
+            { q: "如果讓你當一天的學校校長，你會在學校實施一個甚麼樣的特別計劃？", l1: "1是跟平日上學一模一樣、最悶的", l10: "10是全校同學都會瘋狂歡呼、最刺激的" }
+        ];
+
+        // --- 2. 音效系統 (使用 Web Audio API，無需外部檔案) ---
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // 滴答聲 (滑動時)
+        function playTick() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(800 + Math.random() * 200, audioCtx.currentTime);
+            gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.05);
+        }
+
+        // 叮聲 (完成時)
+        function playDing() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.5);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 1.5);
+        }
+
+
+        // --- 3. 遊戲邏輯 ---
+        const drawBtn = document.getElementById('drawBtn');
+        const gameArea = document.getElementById('gameArea');
+        const questionText = document.getElementById('questionText');
+        const label1 = document.getElementById('label1');
+        const label10 = document.getElementById('label10');
+        const sliderThumb = document.getElementById('sliderThumb');
+        const targetScoreEl = document.getElementById('targetScore');
+
+        let isSpinning = false;
+
+        function getRandomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        // 根據分數計算游標位置百分比 (1->0%, 10->100%)
+        function getPositionPercent(score) {
+            return ((score - 1) / 9) * 100;
+        }
+
+        drawBtn.addEventListener('click', () => {
+            if (isSpinning) return;
+            
+            // 初始化音效 (必須由用戶互動觸發)
+            initAudio();
+
+            isSpinning = true;
+            drawBtn.disabled = true;
+            drawBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            drawBtn.innerText = "抽取中...";
+
+            // 顯示遊戲區
+            gameArea.classList.remove('hidden-element');
+            gameArea.classList.add('show-element');
+            
+            // 重置狀態
+            targetScoreEl.innerText = "?";
+            targetScoreEl.classList.remove('animate-pop');
+            sliderThumb.classList.remove('smooth'); // 進入快速隨機跳動模式
+
+            let spins = 0;
+            const maxSpins = 20; // 隨機跳動次數
+            let currentQ;
+            let currentScore;
+
+            // 隨機跳動特效
+            const spinInterval = setInterval(() => {
+                currentQ = questions[getRandomInt(0, questions.length - 1)];
+                currentScore = getRandomInt(1, 10);
+
+                // 更新畫面
+                questionText.innerText = currentQ.q;
+                label1.innerText = "◀ " + currentQ.l1;
+                label10.innerText = currentQ.l10 + " ▶";
+                sliderThumb.style.left = getPositionPercent(currentScore) + '%';
+                
+                playTick();
+                spins++;
+
+                if (spins >= maxSpins) {
+                    clearInterval(spinInterval);
+                    finishSpin();
+                }
+            }, 120); // 每 0.12 秒跳動一次
+
+        });
+
+        function finishSpin() {
+            // 決定最終結果
+            const finalQuestion = questions[getRandomInt(0, questions.length - 1)];
+            const finalScore = getRandomInt(1, 10);
+
+            // 更新最終題目
+            questionText.innerText = finalQuestion.q;
+            label1.innerText = "◀ " + finalQuestion.l1;
+            label10.innerText = finalQuestion.l10 + " ▶";
+
+            // 設定滑桿平滑移動到最終分數
+            sliderThumb.classList.add('smooth');
+            
+            // 稍作延遲讓 CSS 轉換生效
+            setTimeout(() => {
+                sliderThumb.style.left = getPositionPercent(finalScore) + '%';
+            }, 50);
+
+            // 模擬滑桿移動的時間後顯示結果
+            setTimeout(() => {
+                playDing();
+                targetScoreEl.innerText = finalScore;
+                targetScoreEl.classList.add('animate-pop');
+                
+                currentManualScore = finalScore; // 同步手動分數紀錄
+                
+                // 恢復按鈕
+                isSpinning = false;
+                drawBtn.disabled = false;
+                drawBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                drawBtn.innerText = "再抽一次！";
+            }, 2000); // 等待2秒滑桿動畫結束
+        }
+
+        // --- 4. 手動調整滑桿邏輯 ---
+        const scaleTrack = document.getElementById('scaleTrack');
+        let isDragging = false;
+        let currentManualScore = null;
+
+        function handleDragStart(e) {
+            if (isSpinning) return;
+            initAudio(); // 確保音效初始化
+            isDragging = true;
+            sliderThumb.classList.remove('smooth'); // 移除平滑過渡以獲得即時反應
+            updateSliderPosition(e);
+        }
+
+        function handleDragMove(e) {
+            if (!isDragging || isSpinning) return;
+            if (e.type === 'touchmove') e.preventDefault(); // 防止手機端拖曳時滾動頁面
+            updateSliderPosition(e);
+        }
+
+        function handleDragEnd() {
+            if (isDragging) {
+                isDragging = false;
+                sliderThumb.classList.add('smooth'); // 恢復平滑過渡
+                if (currentManualScore !== null) {
+                    playDing(); // 拖曳結束時發出確認音效
+                    targetScoreEl.classList.remove('animate-pop');
+                    // 觸發重繪以重啟彈跳動畫
+                    void targetScoreEl.offsetWidth; 
+                    targetScoreEl.classList.add('animate-pop');
+                }
+            }
+        }
+
+        function updateSliderPosition(e) {
+            let clientX;
+            if (e.touches && e.touches.length > 0) {
+                clientX = e.touches[0].clientX;
+            } else if (e.clientX !== undefined) {
+                clientX = e.clientX;
+            } else {
+                return;
+            }
+
+            const rect = scaleTrack.getBoundingClientRect();
+            let percent = (clientX - rect.left) / rect.width;
+            
+            // 限制百分比在 0 到 1 之間
+            percent = Math.max(0, Math.min(1, percent));
+            
+            // 計算 1-10 的整數分數
+            const score = Math.round(percent * 9) + 1;
+            
+            if (score !== currentManualScore) {
+                currentManualScore = score;
+                playTick(); // 跨越數字時播放滴答聲
+                sliderThumb.style.left = getPositionPercent(score) + '%';
+                targetScoreEl.innerText = score;
+            }
+        }
+
+        // 綁定滑鼠與觸控事件
+        scaleTrack.addEventListener('mousedown', handleDragStart);
+        window.addEventListener('mousemove', handleDragMove, { passive: false });
+        window.addEventListener('mouseup', handleDragEnd);
+
+        scaleTrack.addEventListener('touchstart', handleDragStart, { passive: true });
+        window.addEventListener('touchmove', handleDragMove, { passive: false });
+        window.addEventListener('touchend', handleDragEnd);
+
+    </script>
+</body>
+</html>
